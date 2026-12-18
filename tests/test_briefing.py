@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from scripts import refresh_briefing as b
 
 NOW = datetime(2026, 8, 1, 12, tzinfo=timezone.utc)
@@ -47,6 +47,24 @@ class BriefingTests(unittest.TestCase):
                 b.point({'type': 'Point', 'coordinates': coords})
         items, skipped = b.normalize([{}, {**nasa(), 'id': '../a'}, nasa(), nasa()], b.eonet, NOW)
         self.assertEqual((len(items), skipped), (1, 2))
+
+    def test_weekly_feed_fallback(self):
+        rss = b"""<rss xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"
+                     xmlns:gdacs="http://www.gdacs.org"><channel>
+          <item><title>Sample cyclone</title><pubDate>Fri, 31 Jul 2026 09:12:00 GMT</pubDate>
+            <gdacs:eventid>123</gdacs:eventid><gdacs:eventtype>TC</gdacs:eventtype>
+            <gdacs:alertlevel>Orange</gdacs:alertlevel>
+            <geo:Point><geo:lat>-18.1</geo:lat><geo:long>179.95</geo:long></geo:Point>
+          </item><item><title>Incomplete</title></item>
+        </channel></rss>"""
+        with patch.object(b, 'download', side_effect=[TimeoutError(), rss, b'{"events":[]}']) as get:
+            data = b.refresh({}, NOW)['sources']['gdacs']
+        self.assertEqual(get.call_args_list[1].args[0], b.WEEKLY)
+        self.assertEqual((data['status'], data['skipped']), ('ok', 1))
+        self.assertEqual(data['items'], [{**b.gdacs(alert(), NOW), 'basis': 'Published'}])
+        for bad in (b'<rss/>', b'<!DOCTYPE rss><rss/>'):
+            with self.assertRaises(ValueError):
+                b.weekly_events(bad)
 
     def test_one_provider_down(self):
         previous = b.refresh({}, NOW, good)

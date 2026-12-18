@@ -38,7 +38,8 @@ def run(browser, origin, width, route):
         if url.endswith('/weather/briefing.json'):
             request.fulfill(json=data)
         elif url.startswith('https://gibs.earthdata.nasa.gov/'):
-            request.fulfill(path='experimental/logo.svg', content_type='image/svg+xml',
+            request.fulfill(path='experimental/cesium/Assets/Textures/NaturalEarthII/0/0/0.jpg',
+                            content_type='image/jpeg',
                             headers={'Access-Control-Allow-Origin': '*'})
         elif any(name in url for name in ('worldwide-cameras', '/cctv.json', '/cctv-health.json')):
             request.fulfill(json={'sources': [], 'cameras': []})
@@ -64,6 +65,7 @@ def run(browser, origin, width, route):
         nav = page.locator('#top-center-actions').bounding_box()
         assert brand['x'] + brand['width'] <= nav['x'] and nav['x'] + nav['width'] <= width
         print('Viewer ready', width, flush=True)
+        page.screenshot(path=f'console-preview/home-{width}.png')
         page.locator('#rhk-brief-button').click()
         page.locator('#brief-search').fill('sample cyclone')
         page.get_by_text('Sample cyclone', exact=True).wait_for()
@@ -72,6 +74,9 @@ def run(browser, origin, width, route):
         page.screenshot(path=f'console-preview/briefing-{width}.png')
         page.locator('#brief-plot').click()
         assert page.locator('#brief-plot').get_attribute('aria-pressed') == 'true'
+        if width < 900:
+            assert page.locator('#rhk-briefing').bounding_box()['height'] < 120
+            page.locator('#brief-list-toggle').click()
         with page.expect_download() as pending:
             page.locator('#brief-export').click()
         export = json.loads(pending.value.path().read_text())
@@ -82,6 +87,13 @@ def run(browser, origin, width, route):
         page.screenshot(path=f'console-preview/compare-{width}.png')
         page.locator('#rhk-compare input[type=range]').press('ArrowRight')
         page.wait_for_function('Math.abs(window.__godsEyeView.viewer.scene.splitPosition - .51) < .001')
+        handle = page.locator('#rhk-divider span').bounding_box()
+        y = handle['y'] + handle['height'] / 2
+        page.mouse.move(handle['x'] + handle['width'] / 2, y)
+        page.mouse.down()
+        page.mouse.move(width * .6, y, steps=3)
+        page.mouse.up()
+        page.wait_for_function('Math.abs(window.__godsEyeView.viewer.scene.splitPosition - .6) < .01')
         page.keyboard.press('Escape')
         assert page.locator('#rhk-divider').is_hidden()
         if width < 960:

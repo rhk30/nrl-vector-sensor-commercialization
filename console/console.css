@@ -381,3 +381,23 @@ html.rhk-shell #global-loading-status { top: var(--below) !important; }
   .rhk-shell #top-center-actions button { transition: none; }
 }
 .rhk-shell body:has(#loading-screen:not(.hidden)) #top-center-actions { visibility: hidden; }
+
+/* Leave the map unobstructed during a split or a phone plot. */
+html.rhk-shell body:has(#rhk-divider:not([hidden]), #rhk-briefing.map-mode)
+  :is(#left-panel-stack,#right-context-rail,#command-dock,#pp-toggles,#param-slider-panel,
+    #cctv-panel,#global-context-panel,#data-panel,#intel-hud,#rhk-weather-panel) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.rhk-shell #rhk-briefing.map-mode { height: auto; }
+.rhk-shell #rhk-briefing.map-mode :is(.brief-scroll,footer), .rhk-shell #rhk-compare [hidden] {
+  display: none !important;
+}
+.rhk-shell #rhk-briefing.map-mode header { border-bottom: 0; }
+.rhk-shell #rhk-compare .compare-retry { margin: 0 0 8px; }
+#rhk-compare small { display: block; }
+.rhk-shell #pp-toggles .pp-header-label {
+  color: var(--ink) !important;
+  font: 600 10px/1.3 var(--type) !important;
+  letter-spacing: .09em !important;
+}

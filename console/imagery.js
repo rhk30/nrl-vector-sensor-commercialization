@@ -39,7 +39,11 @@ export function mountPair(viewer, C, days, onError) {
         url: tileURL(day), maximumLevel: 9, enablePickFeatures: false,
         credit: 'NASA GIBS / EOSDIS · NOAA-20 VIIRS · ' + day,
       });
-      detach.push(provider.errorEvent.addEventListener(() => { if (active) onError(day); }));
+      detach.push(provider.errorEvent.addEventListener(error => {
+        if (!active) return;
+        if (error.timesRetried === 0) error.retry = true;
+        else onError(day);
+      }));
       const layer = viewer.imageryLayers.addImageryProvider(provider);
       layers.push(layer);
       layer.splitDirection = i ? C.SplitDirection.RIGHT : C.SplitDirection.LEFT;
@@ -70,6 +74,7 @@ export function createComparison(trigger) {
     </div>
     <div class="compare-slider"><input type="range" min="0" max="100" value="50" aria-label="Satellite image split"></div>
     <p role="status"></p>
+    <button type="button" class="compare-retry" hidden>Retry imagery</button>
     <small>NASA GIBS · NOAA-20 VIIRS · UTC. Clouds and gaps can obscure changes. Other layers keep their own dates.</small>`;
   const divider = document.createElement('div');
   divider.id = 'rhk-divider';
@@ -81,6 +86,8 @@ export function createComparison(trigger) {
   const inputs = panel.querySelectorAll('input[type=date]');
   const range = panel.querySelector('input[type=range]');
   const message = panel.querySelector('p');
+  const retry = panel.querySelector('.compare-retry');
+  retry.onclick = apply;
   let pair = null;
   const move = percent => {
     range.value = String(Math.round(Math.max(0, Math.min(100, percent))));
@@ -98,13 +105,15 @@ export function createComparison(trigger) {
     panel.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
   }
-  function fail(reason) {
+  function fail(reason, retryable = false) {
+    retry.hidden = !retryable;
     reset();
     message.textContent = reason;
     message.className = 'warn';
   }
   function apply() {
     reset();
+    retry.hidden = true;
     message.textContent = '';
     message.className = '';
     const days = [...inputs].map(input => input.value);
@@ -115,7 +124,7 @@ export function createComparison(trigger) {
       const current = mountPair(app.viewer, window.Cesium, days, day => {
         // A tile failure must not let the base map masquerade as dated imagery.
         queueMicrotask(() => {
-          if (pair === current && !panel.hidden) fail('Tile unavailable for ' + day + '. Comparison paused. Change a date to retry.');
+          if (pair === current && !panel.hidden) fail('Tile unavailable for ' + day + '. Comparison paused.', true);
         });
       });
       pair = current;

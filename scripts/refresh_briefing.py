@@ -3,25 +3,62 @@ import json
 import math
 import re
 import urllib.request
+from email.utils import parsedate_to_datetime
+from xml.etree import ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[1] / 'experimental-data' / 'weather' / 'briefing.json'
 GDACS = 'https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH'
+WEEKLY = 'https://www.gdacs.org/xml/rss_7d.xml'
 EONET = 'https://eonet.gsfc.nasa.gov/api/v3/events'
 TYPES = {'EQ': 'Earthquake', 'TC': 'Cyclone', 'FL': 'Flood', 'DR': 'Drought',
          'VO': 'Volcano', 'WF': 'Wildfire', 'TS': 'Tsunami'}
 LIMIT = 8 * 1024 * 1024
 
 
-def fetch(url):
+def download(url, accept):
     req = urllib.request.Request(url, headers={
-        'User-Agent': 'RHKEARTH/1.0 (+https://rhkearth.com/)', 'Accept': 'application/json'})
-    with urllib.request.urlopen(req, timeout=15) as response:
+        'User-Agent': 'RHKEARTH/1.0 (+https://rhkearth.com/)', 'Accept': accept})
+    with urllib.request.urlopen(req, timeout=12) as response:
         raw = response.read(LIMIT + 1)
         if len(raw) > LIMIT or response.status != 200:
             raise ValueError('Unexpected response')
-        return json.loads(raw)
+        return raw
+
+
+def weekly_events(raw):
+    """Convert the official weekly GeoRSS to the same input as GDACS Search."""
+    if b'<!DOCTYPE' in raw.upper():
+        raise ValueError('Unexpected XML document type')
+    root = ET.fromstring(raw)
+    rows = []
+    for item in root.findall('./channel/item'):
+        try:
+            def field(key):
+                return (item.findtext('.//{*}' + key) or '').strip()
+            published = parsedate_to_datetime(field('pubDate'))
+            if published.tzinfo is None:
+                published = published.replace(tzinfo=timezone.utc)
+            props = {name: field(name) for name in ('eventtype', 'eventid', 'alertlevel')}
+            props.update(name=field('title'), published=iso(published.astimezone(timezone.utc)))
+            coords = [float(field('long')), float(field('lat'))]
+            rows.append({'properties': props, 'geometry': {'type': 'Point', 'coordinates': coords}})
+        except (ValueError, TypeError, OverflowError):
+            rows.append({})  # Count malformed entries alongside other rejected records.
+    if not rows:
+        raise ValueError('Missing weekly events')
+    return {'features': rows}
+
+
+def fetch(url):
+    try:
+        return json.loads(download(url, 'application/json'))
+    except (OSError, ValueError) as error:
+        if not url.startswith(GDACS + '?'):
+            raise
+        print(f'GDACS search unavailable ({type(error).__name__}), trying the weekly feed')
+        return weekly_events(download(WEEKLY, 'application/rss+xml, application/xml, text/xml'))
 
 
 def instant(value):
@@ -62,11 +99,12 @@ def gdacs(item, now):
     if level not in ('green', 'orange', 'red'):
         raise ValueError('Unknown alert level')
     modified = props.get('datemodified')
-    stamp = instant(modified or props['fromdate'])
+    published = props.get('published')
+    stamp = instant(modified or published or props['fromdate'])
     name = label(props.get('name')) or label(props.get('description'))
     return {'id': code + '-' + ident, 'kind': TYPES[code], 'title': name,
             'lon': lon, 'lat': lat, 'at': iso(stamp), 'level': level,
-            'basis': 'Updated' if modified else 'Started',
+            'basis': 'Updated' if modified else 'Published' if published else 'Started',
             'url': f'https://www.gdacs.org/resources.aspx?eventid={ident}&eventtype={code}'}
 
 

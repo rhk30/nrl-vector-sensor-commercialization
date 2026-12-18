@@ -32,6 +32,7 @@ export function createBriefing(trigger, comparison) {
   drawer.innerHTML = `
     <header>
       <div><small>RHKEARTH / PUBLIC SOURCES</small><h2 id="brief-title">Global briefing</h2></div>
+      <button id="brief-list-toggle" hidden>Show list</button>
       <button id="brief-refresh" type="button">Refresh</button>
       <button id="brief-close" type="button" aria-label="Close briefing">×</button>
     </header>
@@ -88,7 +89,19 @@ export function createBriefing(trigger, comparison) {
   const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
   const note = text => { $('note').textContent = text; };
 
+  function mapMode(on) {
+    drawer.classList.toggle('map-mode', on);
+    $('list-toggle').hidden = !on;
+    $('refresh').hidden = on;
+    $('title').textContent = on ? results.length + (results.length === 1 ? ' point' : ' points') : 'Global briefing';
+  }
+  $('list-toggle').onclick = () => {
+    mapMode(false);
+    $('plot').focus({ preventScroll: true });
+  };
+
   function close() {
+    mapMode(false);
     drawer.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
     press('plot', false);
@@ -217,6 +230,7 @@ export function createBriefing(trigger, comparison) {
       map.clear();
     }
     $('plot').textContent = pressed('plot') ? 'Hide points' : 'Plot results';
+    if (drawer.classList.contains('map-mode')) mapMode(pressed('plot'));
   }
 
   function render(keepBin = false) {
@@ -283,7 +297,15 @@ export function createBriefing(trigger, comparison) {
     render();
   };
   $('more').onclick = () => { limit += 30; showRows(); };
-  $('plot').onclick = () => { note(''); press('plot', !pressed('plot')); updatePlot(); };
+  $('plot').onclick = () => {
+    note('');
+    press('plot', !pressed('plot'));
+    updatePlot();
+    if (pressed('plot') && matchMedia('(max-width: 900px)').matches) {
+      mapMode(true);
+      $('list-toggle').focus({ preventScroll: true });
+    }
+  };
   $('export').onclick = () => {
     const blob = new Blob([JSON.stringify(toGeoJSON(results, feeds))], { type: 'application/geo+json' });
     const link = el('a', '');
