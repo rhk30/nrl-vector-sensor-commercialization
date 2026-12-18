@@ -112,12 +112,13 @@ export function createComparison(trigger) {
     const app = window.__godsEyeView;
     if (!app?.viewer || !window.Cesium) return fail('Globe unavailable. Try again after it loads.');
     try {
-      pair = mountPair(app.viewer, window.Cesium, days, day => {
+      const current = mountPair(app.viewer, window.Cesium, days, day => {
         // A tile failure must not let the base map masquerade as dated imagery.
         queueMicrotask(() => {
-          if (pair && !panel.hidden) fail('Tile unavailable for ' + day + '. Comparison paused. Change a date to retry.');
+          if (pair === current && !panel.hidden) fail('Tile unavailable for ' + day + '. Comparison paused. Change a date to retry.');
         });
       });
+      pair = current;
       divider.hidden = false;
       range.disabled = false;
       move(+range.value);

@@ -92,6 +92,7 @@ export function createBriefing(trigger, comparison) {
     drawer.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
     press('plot', false);
+    $('plot').textContent = 'Plot results';
     map.clear();
   }
 
@@ -300,7 +301,19 @@ export function createBriefing(trigger, comparison) {
     drawer.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
     $('close').focus({ preventScroll: true });
-    if (Date.now() - loaded > 300000) refresh();
+    if (Date.now() - loaded > 300000 || !feeds.some(f => f.fetched)) refresh();
   });
+  // Keep an open desk honest without changing filters or moving a selected bin.
+  function checkAge() {
+    if (!loaded || loading || drawer.hidden || document.hidden) return;
+    const stale = feeds.filter(f => f.fetched && f.status !== 'stale' && Date.now() - f.fetched > 7200000);
+    if (!stale.length) return;
+    for (const feed of stale) feed.status = 'stale';
+    health();
+    showRows();
+    note('Some snapshots are over two hours old. Refresh to check for updates.');
+  }
+  setInterval(checkAge, 60000);
+  document.addEventListener('visibilitychange', checkAge);
   return { drawer, close };
 }

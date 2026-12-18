@@ -142,14 +142,16 @@ function install() {
   const clock = document.createElement('time');
   clock.id = 'rhk-utc';
   byId('style-indicator')?.prepend(clock);
+  let clockTimer;
   function tick() {
+    clearTimeout(clockTimer);
     if (document.hidden) return;
     const iso = new Date().toISOString();
     clock.dateTime = iso;
     clock.textContent = iso.slice(11, 16) + ' UTC';
+    clockTimer = setTimeout(tick, 60000 - Date.now() % 60000);
   }
   tick();
-  setInterval(tick, 30000);
   document.addEventListener('visibilitychange', tick);
   if (byId('data-toggles')) layerFilters();
   document.documentElement.classList.add('rhk-shell');

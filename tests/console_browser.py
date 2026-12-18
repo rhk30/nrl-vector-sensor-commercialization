@@ -19,7 +19,11 @@ def run(browser, origin, width, route):
     page = browser.new_page(viewport={'width': width, 'height': 820}, has_touch=width < 600)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.set_default_timeout(15000)
+    page.set_default_timeout(30000)
+    print('Starting', width, route, flush=True)
+    # Keep the actual WebGL viewer, but do not parse worldwide camera catalogs
+    # or draw thousands of moving assets in a software-rendered UI test.
+    page.add_init_script('''localStorage.setItem("rhkearth:cctv-restored-default-on:v1", "1");''')
     # All external map, font and API calls are intentionally offline in CI.
     now = datetime.now(timezone.utc)
     data = {'schemaVersion': 1, 'sources': {'gdacs': {
@@ -36,6 +40,8 @@ def run(browser, origin, width, route):
         elif url.startswith('https://gibs.earthdata.nasa.gov/'):
             request.fulfill(path='experimental/logo.svg', content_type='image/svg+xml',
                             headers={'Access-Control-Allow-Origin': '*'})
+        elif any(name in url for name in ('worldwide-cameras', '/cctv.json', '/cctv-health.json')):
+            request.fulfill(json={'sources': [], 'cameras': []})
         elif url.startswith(origin + '/'):
             request.continue_()
         else:
@@ -45,6 +51,11 @@ def run(browser, origin, width, route):
     try:
         page.goto(origin + route, wait_until='domcontentloaded')
         page.wait_for_function('!!window.__godsEyeView?.viewer', timeout=45000)
+        page.evaluate('''() => {
+          const viewer = window.__godsEyeView.viewer;
+          viewer.resolutionScale = 0.3;
+          viewer.targetFrameRate = 10;
+        }''')
         page.locator('#loading-screen').wait_for(state='hidden', timeout=45000)
         page.locator('#rhk-brief-button').wait_for()
         assert page.locator('#cesiumContainer canvas').count()
@@ -52,11 +63,13 @@ def run(browser, origin, width, route):
         brand = page.locator('#title-bar').bounding_box()
         nav = page.locator('#top-center-actions').bounding_box()
         assert brand['x'] + brand['width'] <= nav['x'] and nav['x'] + nav['width'] <= width
+        print('Viewer ready', width, flush=True)
         page.locator('#rhk-brief-button').click()
         page.locator('#brief-search').fill('sample cyclone')
         page.get_by_text('Sample cyclone', exact=True).wait_for()
         assert page.locator('#brief-list article').count() == 1
         assert page.locator('#rhk-briefing').evaluate('n => n.scrollWidth <= n.clientWidth + 1')
+        page.screenshot(path=f'console-preview/briefing-{width}.png')
         page.locator('#brief-plot').click()
         assert page.locator('#brief-plot').get_attribute('aria-pressed') == 'true'
         with page.expect_download() as pending:
@@ -66,6 +79,7 @@ def run(browser, origin, width, route):
         page.locator('#brief-list button').first.click()
         page.locator('#rhk-divider').wait_for()
         assert page.locator('#rhk-briefing').is_hidden()
+        page.screenshot(path=f'console-preview/compare-{width}.png')
         page.locator('#rhk-compare input[type=range]').press('ArrowRight')
         page.wait_for_function('Math.abs(window.__godsEyeView.viewer.scene.splitPosition - .51) < .001')
         page.keyboard.press('Escape')
@@ -77,12 +91,17 @@ def run(browser, origin, width, route):
         page.locator('#rhk-brief-button').click()
         page.locator('#rhk-iran-monitor').wait_for(state='hidden')
         assert not errors, errors[:3]
-        print('Passed', route, width)
+        print('Passed', route, width, flush=True)
+    except Exception:
+        print('Page errors', errors[:3], flush=True)
+        page.screenshot(path=f'console-preview/failed-{width}.png', timeout=10000)
+        raise
     finally:
         page.close()
 
 
 if __name__ == '__main__':
+    Path('console-preview').mkdir(exist_ok=True)
     with ThreadingHTTPServer(('127.0.0.1', 0), QuietHandler) as server, sync_playwright() as playwright:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         browser = playwright.chromium.launch(
