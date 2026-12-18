@@ -386,8 +386,7 @@ html.rhk-shell #global-loading-status { top: var(--below) !important; }
 html.rhk-shell body:has(#rhk-divider:not([hidden]), #rhk-briefing.map-mode)
   :is(#left-panel-stack,#right-context-rail,#command-dock,#pp-toggles,#param-slider-panel,
     #cctv-panel,#global-context-panel,#data-panel,#intel-hud,#rhk-weather-panel) {
-  visibility: hidden !important;
-  pointer-events: none !important;
+  display: none !important;
 }
 .rhk-shell #rhk-briefing.map-mode { height: auto; }
 .rhk-shell #rhk-briefing.map-mode :is(.brief-scroll,footer), .rhk-shell #rhk-compare [hidden] {
@@ -400,4 +399,90 @@ html.rhk-shell body:has(#rhk-divider:not([hidden]), #rhk-briefing.map-mode)
   color: var(--ink) !important;
   font: 600 10px/1.3 var(--type) !important;
   letter-spacing: .09em !important;
+}
+
+/* Give the native drawer toggles their own row on compact layouts. */
+#rhk-phone-panels { display: none; }
+.rhk-shell #intel-hud .rhk-hud-compact :is(.hud-mode,.hud-system) { display: none !important; }
+.rhk-shell #intel-hud .rhk-hud-compact .hud-summary-wrap { padding: 8px 10px !important; }
+.rhk-shell #intel-hud .rhk-hud-compact .hud-summary { font: 11px/1.4 var(--type) !important; white-space: normal; }
+.rhk-shell #intel-hud .rhk-hud-compact .hud-content { background: #0b1013cc !important; }
+.rhk-shell :is(#data-panel,#cctv-panel,#global-context-panel,#pp-toggles) { border-radius: 7px !important; }
+.rhk-shell :is(#left-panel-stack,#right-context-rail) .panel-collapse-btn { min-width: 30px; min-height: 30px; }
+.rhk-shell #command-dock :is(#location-bar,#control-panel) {
+  background: #101619ee !important;
+  border: 1px solid var(--hairline) !important;
+  border-radius: 7px !important;
+}
+.rhk-shell #command-dock .location-toolbar-label {
+  font: 600 10px/1.3 var(--type) !important;
+  letter-spacing: .09em !important;
+}
+@media (max-width: 860px) {
+  html.rhk-shell body:not(.ui-clean-view,.cockpit-mode,.recording-mode,.rhk-weather-mode)
+    :is(#left-panel-stack,#right-context-rail) {
+    overflow: visible !important;
+    pointer-events: none;
+    transform: none !important;
+  }
+  html.rhk-shell body:has(#rhk-phone-panels):not(.cockpit-mode,.rhk-weather-mode)
+    :is(#data-panel,#cctv-panel,#global-context-panel,#pp-toggles).collapsed { display: none !important; }
+  html.rhk-shell body:not(.cockpit-mode,.rhk-weather-mode)
+    :is(#data-panel,#cctv-panel,#global-context-panel,#pp-toggles):not(.collapsed) {
+    position: fixed !important;
+    top: calc(var(--below) + 50px) !important;
+    bottom: auto !important;
+    left: var(--gap) !important;
+    right: var(--gap) !important;
+    width: auto !important;
+    max-width: 420px !important;
+    max-height: calc(var(--space) - 114px) !important;
+    pointer-events: auto;
+    overflow-y: auto !important;
+    transform: none !important;
+  }
+  html.rhk-shell #data-panel .data-toggle-list { max-height: calc(var(--space) - 230px) !important; }
+  html.rhk-shell body:not(.ui-clean-view,.cockpit-mode,.recording-mode,.rhk-weather-mode):not(:has(
+    #loading-screen:not(.hidden),#rhk-briefing:not([hidden]),#rhk-compare:not([hidden]),#rhk-iran-monitor:not([hidden]),
+    #rhk-analysis-tools-panel:not([hidden]),#rhk-streams-panel:not([hidden]))) #rhk-phone-panels {
+    display: flex;
+    position: fixed;
+    z-index: 1551;
+    top: var(--below);
+    left: var(--gap);
+    right: var(--gap);
+    max-width: 420px;
+    padding: 2px;
+    gap: 2px;
+    background: #101619f2;
+    border: 1px solid var(--hairline);
+    border-radius: 7px;
+  }
+  #rhk-phone-panels button {
+    flex: 1;
+    font: 500 12px var(--type);
+    height: 36px;
+    border: 0;
+    border-radius: 4px;
+    color: var(--ink);
+    background: transparent;
+  }
+  #rhk-phone-panels button[aria-expanded=true] { color: var(--mint); background: #18342e; }
+  html.rhk-shell #command-dock {
+    --dock-side-compact: min(45vw, 156px);
+    --dock-voice-width: 0px;
+    bottom: var(--foot) !important;
+  }
+  html.rhk-shell #command-dock :is(#location-bar,#control-panel) {
+    width: var(--dock-side-compact) !important;
+    min-width: 0 !important;
+    height: 46px !important;
+  }
+  html.rhk-shell #command-dock :is(.location-toolbar-label,.panel-title) {
+    font-size: 10px !important;
+    letter-spacing: .04em !important;
+  }
+  html.rhk-shell #cesium-credits { max-height: 20px !important; }
+  html.rhk-shell #cesium-credits img { max-height: 14px !important; }
+  html.rhk-shell #cesium-credits :is(span,a,div) { font-size: 9px !important; line-height: 14px !important; }
 }

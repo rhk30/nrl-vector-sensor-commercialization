@@ -55,9 +55,53 @@ function layerFilters() {
   select.addEventListener('change', filter);
   // The manager rebuilds its rows and rewrites status attributes on refresh.
   new MutationObserver(records => {
-    if (records.some(r => r.target === list || (select.value && r.type === 'attributes' &&
-        r.oldValue !== r.target.dataset.feedState))) filter();
-  }).observe(list, { childList: true, subtree: true, attributeFilter: ['data-feed-state'], attributeOldValue: true });
+    if (records.some(r => {
+      if (r.target === list) return true;
+      if (!select.value || !r.target.matches('.data-toggle-btn')) return false;
+      if (r.attributeName === 'class') {
+        return select.value === 'active' && !!r.oldValue?.split(/\s+/).includes('active') !== r.target.classList.contains('active');
+      }
+      return r.attributeName === 'data-feed-state' && select.value === 'issue' && r.oldValue !== r.target.dataset.feedState;
+    })) filter();
+  }).observe(list, { childList: true, subtree: true, attributeFilter: ['class', 'data-feed-state'], attributeOldValue: true });
+}
+
+// The upstream phone styles anchor multiple drawers to the same bottom edge.
+// Keep their native collapse handlers and state, with one visible drawer at a time.
+function phonePanels() {
+  const phone = matchMedia('(max-width: 860px)');
+  const bar = document.createElement('nav');
+  bar.id = 'rhk-phone-panels';
+  bar.setAttribute('aria-label', 'Map panels');
+  const panels = [];
+  for (const [id, name] of [['data-panel', 'Layers'], ['pp-toggles', 'Display'],
+    ['cctv-panel', 'CCTV'], ['global-context-panel', 'Context']]) {
+    const panel = byId(id);
+    const toggle = panel?.querySelector('[data-collapse-target="' + id + '"]');
+    if (!toggle) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = name;
+    button.setAttribute('aria-controls', id);
+    button.onclick = () => toggle.click();
+    toggle.setAttribute('aria-label', 'Toggle ' + name);
+    panels.push({ panel, toggle, button });
+    bar.append(button);
+  }
+  if (panels.length !== 4) return;
+  function sync(changes = []) {
+    const visible = panels.filter(p => !p.panel.classList.contains('collapsed'));
+    const current = changes.filter(c => !c.target.classList.contains('collapsed')).at(-1)?.target || visible[0]?.panel;
+    if (phone.matches && !document.body.classList.contains('rhk-weather-mode')) {
+      for (const p of visible) if (p.panel !== current) p.toggle.click();
+    }
+    for (const p of panels) p.button.setAttribute('aria-expanded', String(!p.panel.classList.contains('collapsed')));
+  }
+  const observer = new MutationObserver(sync);
+  for (const p of panels) observer.observe(p.panel, { attributeFilter: ['class'] });
+  phone.addEventListener('change', () => sync());
+  document.body.append(bar);
+  sync();
 }
 
 function install() {
@@ -154,6 +198,10 @@ function install() {
   tick();
   document.addEventListener('visibilitychange', tick);
   if (byId('data-toggles')) layerFilters();
+  const radio = byId('context-radio-toggle-btn');
+  if (radio) radio.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="${icons.streams}"/></svg>`;
+  phonePanels();
   document.documentElement.classList.add('rhk-shell');
 }
 

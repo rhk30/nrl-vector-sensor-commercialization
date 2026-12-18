@@ -58,6 +58,15 @@ def run(browser, origin, width, route):
           viewer.targetFrameRate = 10;
         }''')
         page.locator('#loading-screen').wait_for(state='hidden', timeout=45000)
+        # Supply Cesium's bundled basemap while external tile servers are offline.
+        page.evaluate('''() => {
+          const viewer = window.__godsEyeView.viewer;
+          const C = window.Cesium;
+          viewer.imageryLayers.addImageryProvider(new C.UrlTemplateImageryProvider({
+            url: '/experimental/cesium/Assets/Textures/NaturalEarthII/{z}/{x}/{reverseY}.jpg',
+            maximumLevel: 2, tilingScheme: new C.GeographicTilingScheme()
+          }), 0);
+        }''')
         page.locator('#rhk-brief-button').wait_for()
         assert page.locator('#cesiumContainer canvas').count()
         assert page.locator('#rhk-actions button').count() == 6
@@ -66,6 +75,19 @@ def run(browser, origin, width, route):
         assert brand['x'] + brand['width'] <= nav['x'] and nav['x'] + nav['width'] <= width
         print('Viewer ready', width, flush=True)
         page.screenshot(path=f'console-preview/home-{width}.png')
+        layers = page.locator('#rhk-phone-panels [aria-controls=data-panel]' if width < 860
+                              else '#data-panel [data-collapse-target=data-panel]')
+        layers.click()
+        search = page.locator('#rhk-layer-filters input')
+        search.fill('earthquakes')
+        matches = page.locator('#data-toggles .data-toggle-row:visible')
+        matches.first.wait_for()
+        assert matches.count() == 1
+        assert matches.first.get_attribute('data-layer-id') == 'earthquakes'
+        page.screenshot(path=f'console-preview/layers-{width}.png')
+        search.fill('')
+        layers.click()
+        search.wait_for(state='hidden')
         page.locator('#rhk-brief-button').click()
         page.locator('#brief-search').fill('sample cyclone')
         page.get_by_text('Sample cyclone', exact=True).wait_for()
@@ -84,6 +106,8 @@ def run(browser, origin, width, route):
         page.locator('#brief-list button').first.click()
         page.locator('#rhk-divider').wait_for()
         assert page.locator('#rhk-briefing').is_hidden()
+        assert page.locator('#command-dock').is_hidden()
+        assert page.locator('#rhk-phone-panels').is_hidden()
         page.screenshot(path=f'console-preview/compare-{width}.png')
         page.locator('#rhk-compare input[type=range]').press('ArrowRight')
         page.wait_for_function('Math.abs(window.__godsEyeView.viewer.scene.splitPosition - .51) < .001')
