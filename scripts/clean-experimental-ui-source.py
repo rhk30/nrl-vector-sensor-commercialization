@@ -31,64 +31,11 @@ html = index.read_text(encoding='utf-8')
 # Material Symbol icon names.
 html = emoji_re.sub('', html)
 
-cleanup_script = r'''<script id="rhkearth-chrome-cleanup">
-(() => {
-  const emoji = /[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu;
-  let queued = false;
-
-  function scrub() {
-    queued = false;
-
-    // RHKEARTH identity: keep the main console subtitle concise and domain-led.
-    const subtitle = document.querySelector('#title-bar .subtitle');
-    if (subtitle && subtitle.textContent.trim() !== 'MULTI-DOMAIN AWARENESS') {
-      subtitle.textContent = 'MULTI-DOMAIN AWARENESS';
-    }
-
-    const selectors = [
-      '#title-bar', '#style-indicator', '#global-loading-status',
-      '#traffic-sync-chip', '#cctv-sync-chip', 'nav', 'aside',
-      '[data-layer-id]', 'button', '[class*="chip"]', '[class*="control"]'
-    ].join(',');
-
-    for (const root of document.querySelectorAll(selectors)) {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      const nodes = [];
-      while (walker.nextNode()) nodes.push(walker.currentNode);
-      for (const node of nodes) {
-        const next = node.nodeValue.replace(emoji, '').replace(/\s{2,}/g, ' ');
-        if (next !== node.nodeValue) node.nodeValue = next;
-      }
-    }
-
-    // Remove the leftover upstream TSC chrome label only. Scope the rule to
-    // control-ish surfaces so an aircraft/place identifier of TSC is untouched.
-    for (const el of document.querySelectorAll(
-      'button, [class*="chip"], [class*="control"] span, [class*="control"] small, [class*="label"]'
-    )) {
-      if (el.children.length === 0 && el.textContent.trim().toUpperCase() === 'TSC') {
-        el.remove();
-      }
-    }
-  }
-
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(scrub);
-  }
-
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', scrub, { once: true });
-  } else {
-    scrub();
-  }
-})();
-</script>'''
-
-if 'id="rhkearth-chrome-cleanup"' not in html:
-    html = html.replace('</body>', cleanup_script + '\n</body>', 1)
+# Vite must not bundle or rewrite the independent Pages module. Install the
+# actual loader in the finalizer after the upstream bundle has been generated.
+marker = '<meta name="rhkearth-chrome-cleanup" content="console">'
+if marker not in html:
+    html = html.replace('</head>', marker + '\n</head>', 1)
 
 index.write_text(html, encoding='utf-8')
 print(f'RHKEARTH chrome cleanup applied; emoji metadata removed from {changed} source files')
