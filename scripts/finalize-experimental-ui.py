@@ -228,6 +228,17 @@ html = re.sub(
     count=1,
 )
 
+# The same module drives / and /experimental/. Keep its source outside the
+# generated tree so replacing experimental/ cannot discard it.
+html = html.replace('<meta name="rhkearth-chrome-cleanup" content="console">', '')
+html = re.sub(r'<script id="rhkearth-chrome-cleanup"[^>]*>.*?</script>\s*', '', html, flags=re.S)
+html = re.sub(r' *<link rel="stylesheet" href="/console/console\.css[^"]*">\s*', '', html)
+html = html.replace('</head>', '  <link rel="stylesheet" href="/console/console.css">\n</head>', 1)
+html = html.replace('</body>', '  <script id="rhkearth-chrome-cleanup" type="module" src="/console/shell.js"></script>\n</body>', 1)
+for asset in ['console.css', 'shell.js', 'briefing.js', 'globe.js', 'records.js', 'imagery.js']:
+    if not (Path('console') / asset).is_file():
+        raise SystemExit(f'Missing console asset: {asset}')
+
 index.write_text(html, encoding='utf-8')
 
 checks = {

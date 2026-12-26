@@ -85,6 +85,15 @@ def main() -> None:
             print(f"ERROR {filename}: {error}")
 
     atomic_write_json(OUT / 'manifest.json', manifest)
+
+    # Share the existing scheduled publisher. Optional hazard feeds have their
+    # own 30-minute cadence, validation and last-good timestamps.
+    try:
+        from refresh_briefing import update
+        update()
+    except Exception as error:
+        print(f'Warning: optional briefing skipped ({type(error).__name__})')
+
     if failures:
         # Do not overwrite a previously valid snapshot on a failed fetch. The
         # manifest exposes the failure and timestamp; dashboard code applies a
