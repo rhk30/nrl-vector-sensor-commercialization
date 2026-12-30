@@ -371,36 +371,11 @@
     document.getElementById('gev-voice-button')?.remove();
   };
 
-  const classificationPattern = /TOP\s*SECRET(?:\s*\/\/\s*SI[-\s]?TK)?(?:\s*\/\/\s*NOFORN)?/i;
-
+  // This is the only location in the pinned bundle with a classification
+  // banner. Never scan or delete legitimate headlines or identifiers.
   const removeClassificationLabel = () => {
-    // Remove the inherited fake-classification banner even when the upstream UI
-    // renders the words across nested spans instead of one leaf element.
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const matches = [];
-    let node;
-    while ((node = walker.nextNode())) {
-      if (classificationPattern.test((node.nodeValue || '').replace(/\s+/g, ' '))) {
-        matches.push(node.parentElement);
-      }
-    }
-
-    matches.filter(Boolean).forEach((element) => {
-      let target = element;
-      while (target.parentElement && target.parentElement !== document.body) {
-        const parentText = (target.parentElement.textContent || '').replace(/\s+/g, ' ').trim();
-        if (!classificationPattern.test(parentText) || parentText.length > 120) break;
-        target = target.parentElement;
-      }
-      target.remove();
-    });
-
-    // Fallback for a banner whose text is assembled entirely from child nodes.
-    document.querySelectorAll('body *').forEach((element) => {
-      const label = (element.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!classificationPattern.test(label) || label.length > 120) return;
-      const rect = element.getBoundingClientRect();
-      if (rect.top < 200 && rect.left < 500) element.remove();
+    document.querySelectorAll('#intel-hud .hud-top-bar-left').forEach(label => {
+      if (/TOP\s+SECRET/i.test(label.textContent)) label.remove();
     });
   };
 
@@ -409,7 +384,6 @@
     document.getElementById('key-setup-chip')?.remove();
     document.getElementById('first-run-launcher')?.remove();
     removeVoiceControls();
-    removeClassificationLabel();
   };
 
   const ensureClearViewEmblem = () => {
@@ -421,24 +395,39 @@
     document.body.appendChild(emblem);
   };
 
-  let refreshScheduled = false;
-  const refreshChrome = () => {
-    if (refreshScheduled) return;
-    refreshScheduled = true;
-    requestAnimationFrame(() => {
-      refreshScheduled = false;
-      removeSetupPrompts();
-      cleanLayerIcons();
-      ensureClearViewEmblem();
-    });
-  };
-
-  new MutationObserver(refreshChrome).observe(document.documentElement, { childList: true, subtree: true });
-  window.addEventListener('DOMContentLoaded', () => {
+  function watchChrome() {
     removeSetupPrompts();
-    cleanLayerIcons();
     ensureClearViewEmblem();
-  });
+    removeClassificationLabel();
+    cleanLayerIcons();
+    const hud = document.getElementById('intel-hud');
+    const toggles = document.getElementById('data-toggles');
+    if (hud) new MutationObserver(removeClassificationLabel).observe(hud, { childList: true });
+    // Only row replacements or a change to the satellite catalog chip require
+    // icon repair. Counters and timestamps refresh independently of the icons.
+    if (toggles) new MutationObserver(records => {
+      if (records.some(({ target }) => target === toggles ||
+        target.matches('[data-chip-id="catalog"],[data-layer-id="satellites"] .data-toggle-controls'))) {
+        cleanLayerIcons();
+      }
+    }).observe(toggles, { childList: true, subtree: true });
+
+    new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1 && node.matches(
+            '#key-setup,#key-setup-chip,#first-run-launcher,#gev-voice-control,#gev-voice-button'
+          )) removeSetupPrompts();
+        }
+        for (const node of record.removedNodes) {
+          if (node.id === 'rhkearth-clear-emblem') ensureClearViewEmblem();
+        }
+      }
+    }).observe(document.body, { childList: true });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchChrome, { once: true });
+  else watchChrome();
 })();
 
 // RHKEARTH shell revision 9: same-origin aircraft fallback plus neutral Cesium and DOM typography.
